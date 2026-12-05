@@ -144,8 +144,14 @@ If you change the backend port, update both:
 | `npm run build` | Create a production build in `dist/` |
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run frontend unit tests with Vitest |
+| `npm run test:e2e` | Build and run Playwright smoke tests against a disposable backend |
 
-There is currently no automated test suite configured.
+Playwright tests need the `shopbackend` repository checked out next to this one and a Chromium browser:
+
+```bash
+npx playwright install chromium
+```
 
 ## Key workflows
 
@@ -324,6 +330,34 @@ The top of the page also includes a **margin dashboard** for the whole inventory
 - Automatic backups run daily after 21:00 and keep the latest 30 copies.
 - A restore is prepared immediately and applied when the backend is restarted.
 - A safety backup of the current database is created before every restore.
+
+### Health check
+
+The backend exposes a lightweight diagnostics endpoint:
+
+```text
+GET /api/health
+```
+
+It reports database connectivity and query latency, WAL/database sizes, backup status, pending restore, uptime and memory usage. Requests are written as structured JSON logs, and requests or SQL queries above the configured thresholds are logged as warnings.
+
+### Automated tests
+
+```bash
+# Backend unit/integration tests
+cd shopbackend
+npm test
+
+# Frontend unit tests
+cd MediGo
+npm test
+
+# Frontend browser smoke tests
+cd MediGo
+npm run test:e2e
+```
+
+The Playwright suite starts its own disposable backend on port `8108`, so it never touches the real shop database.
 
 ## Keyboard shortcuts
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { Building2, ChevronRight, Search, X } from 'lucide-react';
 import { Input } from './ui/input.jsx';
 import { Badge } from './ui/badge.jsx';
-import { formatCurrency, getInitials } from '../utils/ledgerFormat.js';
+import { getInitials } from '../utils/ledgerFormat.js';
 
 const LedgerSupplierList = ({
     title = 'Suppliers',

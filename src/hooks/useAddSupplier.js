@@ -5,7 +5,7 @@ export const addNewSupplier = async (e,newSupplierDetails,setNewSupplierDetails)
     let newSupplier = { ...newSupplierDetails }
     setNewSupplierDetails(newSupplier);
     try {
-      const response = await addNewSuppliersql(newSupplier);
+      await addNewSuppliersql(newSupplier);
       setNewSupplierDetails({
         supplierName: '',
         phoneNumber: '',

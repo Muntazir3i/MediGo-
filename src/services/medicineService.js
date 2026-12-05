@@ -5,13 +5,19 @@ import axios from "axios";
 // the current origin so the same build works from a phone on the LAN.
 const API_ORIGIN = (() => {
   if (typeof window === 'undefined') return 'http://localhost:8008';
+
+  const configuredOrigin = import.meta.env?.VITE_API_ORIGIN;
+  if (configuredOrigin) return configuredOrigin;
+
   const { hostname, port, origin } = window.location;
 
-  // When the built app is served by the backend, API calls are same-origin.
-  if (port === '8008' || port === '8443') return origin;
+  // Vite dev/preview runs on a different port; the API stays on 8008.
+  if (port === '5173' || port === '4173') {
+    return `http://${hostname}:8008`;
+  }
 
-  // Vite dev/preview runs on another port; the API stays on 8008.
-  return `http://${hostname}:8008`;
+  // The built app is served by the backend itself, so API calls are same-origin.
+  return origin;
 })();
 
 // ─── Base URLs ────────────────────────────────────────────────────────────────
@@ -105,7 +111,10 @@ export const searchInvoices = async ({
   q = '',
   medicine = '',
   from = '',
-  to = ''
+  to = '',
+  status = '',
+  limit = 50,
+  offset = 0
 } = {}) => {
 
   try {
@@ -120,7 +129,10 @@ export const searchInvoices = async ({
           q,
           medicine,
           from,
-          to
+          to,
+          status,
+          limit,
+          offset
         }
       }
     );

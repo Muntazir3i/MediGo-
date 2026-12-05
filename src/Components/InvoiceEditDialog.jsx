@@ -23,47 +23,11 @@ import {
 } from './ui/dialog.jsx';
 import { findmedicineByName, updateSaleInvoice } from '../services/medicineService.js';
 import { formatCurrency } from '../utils/ledgerFormat.js';
+import { toInputDate, toIsoKeepingTime } from '../utils/invoiceDate.js';
 
 const PACK_UNIT_PATTERN = /^(PACK|PACKS|STRIP|STRIPS|BOX|BOXES|BOTTLE|BOTTLES|PIECE|PIECES|UNIT|UNITS)$/i;
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
-
-const todayInputDate = () => {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-};
-
-// Convert a stored invoice timestamp into the local YYYY-MM-DD used by <input type="date">.
-const toInputDate = (value) => {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return todayInputDate();
-
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-};
-
-// Change the calendar date while keeping the invoice's original time of day.
-const toIsoKeepingTime = (value, sourceValue) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
-  if (!match) return null;
-
-  const source = sourceValue ? new Date(sourceValue) : new Date();
-  const time = Number.isNaN(source.getTime()) ? new Date() : source;
-  const date = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    time.getHours(),
-    time.getMinutes(),
-    time.getSeconds(),
-    time.getMilliseconds(),
-  );
-
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-};
 
 const formatQty = (value) => {
   const num = Number(value) || 0;

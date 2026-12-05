@@ -32,6 +32,7 @@ import {
 } from '../services/medicineService.js';
 
 import { focusWhenPaletteClosed } from '../utils/focusWhenPaletteClosed.js';
+import { inputDateToIso, todayInputDate } from '../utils/invoiceDate.js';
 import { useShopSettings } from '../context/SettingsContext.jsx';
 
 import {
@@ -112,34 +113,6 @@ const lineDiscountAmount = (item) => lineSubtotal(item) * (itemDiscount(item) / 
 const lineTotal = (item) => lineSubtotal(item) - lineDiscountAmount(item);
 
 const createInvoiceNumber = () => `INV-${Math.floor(100000 + Math.random() * 900000)}`;
-
-// Local calendar date (YYYY-MM-DD) for the date input. Building it from local
-// components avoids the UTC shift that toISOString() can cause near midnight.
-const todayInputDate = () => {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-};
-
-// Keep the current time of day but move it to the chosen calendar date.
-const inputDateToIso = (value) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
-  if (!match) return new Date().toISOString();
-
-  const now = new Date();
-  const date = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    now.getHours(),
-    now.getMinutes(),
-    now.getSeconds(),
-    now.getMilliseconds(),
-  );
-
-  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
-};
 
 const MAX_PRESCRIPTION_BYTES = 8 * 1024 * 1024;
 const PRESCRIPTION_MAX_DIMENSION = 1600;

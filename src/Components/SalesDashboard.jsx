@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CalendarDays,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Eye,
   FileDown,
@@ -59,7 +61,10 @@ const invoiceTime = (value) => {
   return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 };
 
-const itemCount = (invoice) => (invoice.items ?? invoice.medicines ?? []).length;
+const itemCount = (invoice) =>
+  Number(invoice.itemCount) || (invoice.items ?? invoice.medicines ?? []).length;
+
+const PAGE_SIZE = 50;
 
 const statusLabel = (status) => (status === 'pending' ? 'Pending' : 'Completed');
 
@@ -101,6 +106,15 @@ const SalesDashboard = () => {
   const today = isoDate(new Date());
 
   const [invoices, setInvoices] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState({
+    count: 0,
+    total: 0,
+    completed: 0,
+    pending: 0,
+    average: 0,
+  });
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
@@ -114,6 +128,7 @@ const SalesDashboard = () => {
 
   const [viewInvoice, setViewInvoice] = useState(null);
   const [viewOpen, setViewOpen] = useState(false);
+  const [viewLoading, setViewLoading] = useState(false);
   const [editInvoice, setEditInvoice] = useState(null);
   const [editOpen, setEditOpen] = useState(false);
   const [loadingInvoiceId, setLoadingInvoiceId] = useState(null);
@@ -131,13 +146,48 @@ const SalesDashboard = () => {
           medicine: medicineQuery.trim(),
           from: fromDate,
           to: toDate,
+          status: statusFilter === 'all' ? '' : statusFilter,
+          limit: PAGE_SIZE,
+          offset: page * PAGE_SIZE,
         });
 
-        if (!cancelled) setInvoices(Array.isArray(response) ? response : []);
+        if (!cancelled) {
+          if (response && Array.isArray(response.invoices)) {
+            setInvoices(response.invoices);
+            setTotal(Number(response.total) || 0);
+            setSummary(response.summary || {
+              count: 0,
+              total: 0,
+              completed: 0,
+              pending: 0,
+              average: 0,
+            });
+          } else {
+            const list = Array.isArray(response) ? response : [];
+            const completed = list
+              .filter((invoice) => invoice.status !== 'pending')
+              .reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
+            const pending = list
+              .filter((invoice) => invoice.status === 'pending')
+              .reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
+
+            setInvoices(list);
+            setTotal(list.length);
+            setSummary({
+              count: list.length,
+              total: completed + pending,
+              completed,
+              pending,
+              average: list.length ? (completed + pending) / list.length : 0,
+            });
+          }
+        }
       } catch (requestError) {
         if (!cancelled) {
           console.error('Error fetching invoices:', requestError);
           setInvoices([]);
+          setTotal(0);
+          setSummary({ count: 0, total: 0, completed: 0, pending: 0, average: 0 });
           setError(
             requestError?.response?.data?.message
             || requestError.message
@@ -153,33 +203,12 @@ const SalesDashboard = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, medicineQuery, fromDate, toDate, refreshKey]);
+  }, [query, medicineQuery, fromDate, toDate, statusFilter, page, refreshKey]);
 
-  const filteredInvoices = useMemo(
-    () =>
-      statusFilter === 'all'
-        ? invoices
-        : invoices.filter((invoice) => invoice.status === statusFilter),
-    [invoices, statusFilter],
-  );
-
-  const stats = useMemo(() => {
-    const total = filteredInvoices.reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
-    const completed = filteredInvoices
-      .filter((invoice) => invoice.status !== 'pending')
-      .reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
-    const pending = filteredInvoices
-      .filter((invoice) => invoice.status === 'pending')
-      .reduce((sum, invoice) => sum + (Number(invoice.total) || 0), 0);
-
-    return {
-      total,
-      completed,
-      pending,
-      average: filteredInvoices.length ? total / filteredInvoices.length : 0,
-      count: filteredInvoices.length,
-    };
-  }, [filteredInvoices]);
+  const stats = summary;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageStart = total === 0 ? 0 : page * PAGE_SIZE + 1;
+  const pageEnd = page * PAGE_SIZE + invoices.length;
 
   const setQuickRange = (range) => {
     const end = new Date();
@@ -202,6 +231,7 @@ const SalesDashboard = () => {
     }
 
     setActiveRange(range);
+    setPage(0);
   };
 
   const clearFilters = () => {
@@ -211,10 +241,12 @@ const SalesDashboard = () => {
     setToDate(today);
     setStatusFilter('all');
     setActiveRange('today');
+    setPage(0);
   };
 
   const handleMedicineChange = (value) => {
     setMedicineQuery(value);
+    setPage(0);
 
     // Searching by medicine usually means "show every bill that included it".
     // If the dashboard is still on the default Today range, widen it to all
@@ -230,17 +262,38 @@ const SalesDashboard = () => {
     if (!invoice) return;
 
     try {
+      const fullInvoice = (invoice.items?.length || invoice.medicines?.length)
+        ? invoice
+        : await getSaleInvoice(invoice.id);
       const { buildInvoicePdfPayload, generateInvoicePdf } = await import('../utils/invoicePdf.js');
-      generateInvoicePdf(buildInvoicePdfPayload(invoice, shopSettings));
+      generateInvoicePdf(buildInvoicePdfPayload(fullInvoice, shopSettings));
     } catch (error) {
       console.error('Error generating invoice PDF:', error);
       setNotice({ type: 'error', text: 'Could not generate the invoice PDF.' });
     }
   };
 
-  const openView = (invoice) => {
+  const openView = async (invoice) => {
     setViewInvoice(invoice);
     setViewOpen(true);
+
+    if (invoice.items?.length || invoice.medicines?.length) return;
+
+    setViewLoading(true);
+    try {
+      const fresh = await getSaleInvoice(invoice.id);
+      setViewInvoice(fresh);
+    } catch (requestError) {
+      setNotice({
+        type: 'error',
+        text:
+          requestError?.response?.data?.message
+          || requestError.message
+          || 'Could not load the invoice details.',
+      });
+    } finally {
+      setViewLoading(false);
+    }
   };
 
   const openEdit = async (invoice) => {
@@ -292,7 +345,12 @@ const SalesDashboard = () => {
       const response = await deleteSaleInvoice(invoice.id);
       setInvoices((prev) => prev.filter((item) => item.id !== invoice.id));
       setNotice({ type: 'success', text: response?.message || `Invoice ${label} deleted.` });
-      setRefreshKey((key) => key + 1);
+
+      if (invoices.length === 1 && page > 0) {
+        setPage((current) => Math.max(0, current - 1));
+      } else {
+        setRefreshKey((key) => key + 1);
+      }
     } catch (requestError) {
       setNotice({
         type: 'error',
@@ -418,7 +476,10 @@ const SalesDashboard = () => {
                 <Input
                   id="sales-search"
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setPage(0);
+                  }}
                   placeholder="Invoice number, customer or phone"
                   className="border-slate-300 bg-white pl-9 text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
@@ -452,6 +513,7 @@ const SalesDashboard = () => {
                 onChange={(event) => {
                   setFromDate(event.target.value);
                   setActiveRange('custom');
+                  setPage(0);
                 }}
                 className="border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -468,6 +530,7 @@ const SalesDashboard = () => {
                 onChange={(event) => {
                   setToDate(event.target.value);
                   setActiveRange('custom');
+                  setPage(0);
                 }}
                 className="border-slate-300 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
@@ -480,7 +543,10 @@ const SalesDashboard = () => {
               <select
                 id="sales-status"
                 value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setPage(0);
+                }}
                 className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-[3px] focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 <option value="all">All statuses</option>
@@ -579,7 +645,7 @@ const SalesDashboard = () => {
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               {loading
                 ? 'Loading invoices…'
-                : `${filteredInvoices.length} invoice${filteredInvoices.length === 1 ? '' : 's'} found`}
+                : `${total} invoice${total === 1 ? '' : 's'} found`}
               {fromDate || toDate ? ` · ${fromDate || 'start'} to ${toDate || today}` : ''}
             </p>
           </div>
@@ -612,7 +678,7 @@ const SalesDashboard = () => {
                     </div>
                   </td>
                 </tr>
-              ) : filteredInvoices.length === 0 ? (
+              ) : invoices.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-14">
                     <div className="mx-auto flex max-w-sm flex-col items-center text-center">
@@ -641,7 +707,7 @@ const SalesDashboard = () => {
                   </td>
                 </tr>
               ) : (
-                filteredInvoices.map((invoice) => (
+                invoices.map((invoice) => (
                   <tr
                     key={invoice.id}
                     className="group transition hover:bg-slate-50/80 dark:hover:bg-slate-800/50"
@@ -763,6 +829,44 @@ const SalesDashboard = () => {
             </tbody>
           </table>
         </div>
+
+        {total > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Showing {pageStart}–{pageEnd} of {total} invoice{total === 1 ? '' : 's'}
+            </p>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+                disabled={page === 0 || loading}
+                className="gap-1 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Previous
+              </Button>
+
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Page {page + 1} of {totalPages}
+              </span>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+                disabled={page + 1 >= totalPages || loading}
+                className="gap-1 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
 
       <Dialog open={viewOpen} onOpenChange={setViewOpen}>
@@ -805,7 +909,7 @@ const SalesDashboard = () => {
                 Invoice details
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                Items: <span className="font-semibold">{viewedItems.length}</span>
+                Items: <span className="font-semibold">{viewLoading ? 'Loading…' : viewedItems.length}</span>
               </p>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 Status: <span className="font-semibold">{statusLabel(viewInvoice?.status)}</span>
@@ -823,6 +927,13 @@ const SalesDashboard = () => {
               )}
             </div>
           </div>
+
+          {viewLoading && (
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-950/50 dark:text-slate-400">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Loading line items…
+            </div>
+          )}
 
           <div className="overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
             <Table>
