@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   Boxes,
+  CalendarDays,
   CheckCircle2,
   Clock3,
   ImagePlus,
@@ -113,6 +114,34 @@ const lineTotal = (item) => lineSubtotal(item) - lineDiscountAmount(item);
 
 const createInvoiceNumber = () => `INV-${Math.floor(100000 + Math.random() * 900000)}`;
 
+// Local calendar date (YYYY-MM-DD) for the date input. Building it from local
+// components avoids the UTC shift that toISOString() can cause near midnight.
+const todayInputDate = () => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+// Keep the current time of day but move it to the chosen calendar date.
+const inputDateToIso = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!match) return new Date().toISOString();
+
+  const now = new Date();
+  const date = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+    now.getMilliseconds(),
+  );
+
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+};
+
 const MAX_PRESCRIPTION_BYTES = 8 * 1024 * 1024;
 const PRESCRIPTION_MAX_DIMENSION = 1600;
 
@@ -204,6 +233,7 @@ function Home() {
   const [prescriptionVerified, setPrescriptionVerified] = useState(false);
 
   const [invoiceNumber, setInvoiceNumber] = useState(createInvoiceNumber);
+  const [invoiceDate, setInvoiceDate] = useState(todayInputDate);
 
   const searchRequestRef = useRef(0);
   const prescriptionInputRef = useRef(null);
@@ -679,7 +709,7 @@ function Home() {
       }
     }
 
-    const invoiceDate = new Date().toISOString();
+    const invoiceCreatedAt = inputDateToIso(invoiceDate);
 
     const invoicePayload = {
       invoiceNumber,
@@ -701,7 +731,7 @@ function Home() {
       totalDiscount,
       total: totalAmount,
       status,
-      date: invoiceDate,
+      date: invoiceCreatedAt,
       prescriberName: prescriberName.trim(),
       prescriptionReference: prescriptionReference.trim(),
       prescriptionVerified,
@@ -747,7 +777,7 @@ function Home() {
 
       generateInvoicePdf({
         invoiceNumber: savedInvoice.invoiceNumber ?? invoiceNumber,
-        date: savedInvoice.date ?? invoiceDate,
+        date: savedInvoice.date ?? invoiceCreatedAt,
         customer: savedInvoice.customer ?? invoicePayload.customer,
         items: pdfItems,
         subtotal: savedInvoice.subtotal ?? subtotal,
@@ -782,6 +812,7 @@ function Home() {
       setOpen(false);
 
       setInvoiceNumber(createInvoiceNumber());
+      setInvoiceDate(todayInputDate());
 
       // REFRESH
       fetchMedicinesSql();
@@ -845,6 +876,20 @@ function Home() {
                 <Receipt className="h-4 w-4 text-slate-400" />
                 <span className="font-medium text-slate-700">Invoice</span>
                 <span className="font-mono text-[11px] text-slate-500">{invoiceNumber}</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                <CalendarDays className="h-4 w-4 text-slate-400" />
+                <label htmlFor="invoice-date" className="font-medium text-slate-700">
+                  Date
+                </label>
+                <input
+                  id="invoice-date"
+                  type="date"
+                  aria-label="Invoice date"
+                  value={invoiceDate}
+                  onChange={(event) => setInvoiceDate(event.target.value)}
+                  className="h-7 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                />
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
                 <ShoppingCart className="h-4 w-4 text-slate-400" />
@@ -1641,6 +1686,23 @@ function Home() {
                     </div>
 
                     <div className="border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                        <div className="flex items-center gap-2 text-xs text-slate-500">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          <label htmlFor="checkout-invoice-date" className="font-medium text-slate-700">
+                            Invoice date
+                          </label>
+                        </div>
+                        <input
+                          id="checkout-invoice-date"
+                          type="date"
+                          aria-label="Checkout invoice date"
+                          value={invoiceDate}
+                          onChange={(event) => setInvoiceDate(event.target.value)}
+                          className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                        />
+                      </div>
+
                       <div className="ml-auto w-full max-w-[280px] space-y-1.5 text-sm">
                         <div className="flex items-center justify-between text-slate-500">
                           <span>Subtotal</span>

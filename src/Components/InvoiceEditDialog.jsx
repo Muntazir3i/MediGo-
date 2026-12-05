@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CalendarDays,
   Loader2,
   Minus,
   PackageSearch,
@@ -26,6 +27,43 @@ import { formatCurrency } from '../utils/ledgerFormat.js';
 const PACK_UNIT_PATTERN = /^(PACK|PACKS|STRIP|STRIPS|BOX|BOXES|BOTTLE|BOTTLES|PIECE|PIECES|UNIT|UNITS)$/i;
 
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+const todayInputDate = () => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+// Convert a stored invoice timestamp into the local YYYY-MM-DD used by <input type="date">.
+const toInputDate = (value) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return todayInputDate();
+
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+// Change the calendar date while keeping the invoice's original time of day.
+const toIsoKeepingTime = (value, sourceValue) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!match) return null;
+
+  const source = sourceValue ? new Date(sourceValue) : new Date();
+  const time = Number.isNaN(source.getTime()) ? new Date() : source;
+  const date = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    time.getHours(),
+    time.getMinutes(),
+    time.getSeconds(),
+    time.getMilliseconds(),
+  );
+
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+};
 
 const formatQty = (value) => {
   const num = Number(value) || 0;
@@ -61,6 +99,7 @@ const selectClass =
 const InvoiceEditDialog = ({ invoice, open, onOpenChange, onSaved }) => {
   const [customer, setCustomer] = useState({ name: '', phone: '', address: '' });
   const [status, setStatus] = useState('completed');
+  const [invoiceDate, setInvoiceDate] = useState('');
   const [items, setItems] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -117,6 +156,7 @@ const InvoiceEditDialog = ({ invoice, open, onOpenChange, onSaved }) => {
       address: invoice.customer?.address ?? invoice.customerAddress ?? '',
     });
     setStatus(invoice.status === 'pending' ? 'pending' : 'completed');
+    setInvoiceDate(toInputDate(invoice.createdAt ?? invoice.date));
     setPrescriberName(invoice.prescriberName || '');
     setPrescriptionReference(invoice.prescriptionReference || '');
     setPrescriptionVerified(Boolean(invoice.prescriptionVerified));
@@ -364,6 +404,11 @@ const InvoiceEditDialog = ({ invoice, open, onOpenChange, onSaved }) => {
     setError('');
 
     try {
+      const invoiceCreatedAt = toIsoKeepingTime(
+        invoiceDate,
+        invoice.createdAt ?? invoice.date,
+      );
+
       const response = await updateSaleInvoice(invoice.id, {
         customer: {
           name: String(customer.name).trim(),
@@ -371,6 +416,7 @@ const InvoiceEditDialog = ({ invoice, open, onOpenChange, onSaved }) => {
           address: String(customer.address ?? '').trim(),
         },
         status,
+        ...(invoiceCreatedAt ? { date: invoiceCreatedAt } : {}),
         prescriberName: prescriberName.trim(),
         prescriptionReference: prescriptionReference.trim(),
         prescriptionVerified,
@@ -416,7 +462,7 @@ const InvoiceEditDialog = ({ invoice, open, onOpenChange, onSaved }) => {
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <div>
             <Label htmlFor="edit-invoice-customer" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
               Customer name
@@ -453,7 +499,20 @@ const InvoiceEditDialog = ({ invoice, open, onOpenChange, onSaved }) => {
               <option value="pending">Pending</option>
             </select>
           </div>
-          <div className="sm:col-span-3">
+          <div>
+            <Label htmlFor="edit-invoice-date" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <CalendarDays className="h-3.5 w-3.5" />
+              Invoice date
+            </Label>
+            <Input
+              id="edit-invoice-date"
+              type="date"
+              value={invoiceDate}
+              onChange={(event) => setInvoiceDate(event.target.value)}
+              className={fieldClass}
+            />
+          </div>
+          <div className="sm:col-span-4">
             <Label htmlFor="edit-invoice-address" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
               Address
             </Label>
