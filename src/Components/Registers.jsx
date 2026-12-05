@@ -15,10 +15,6 @@ import { Input } from './ui/input.jsx';
 import { getPrescriptionRegister } from '../services/medicineService.js';
 import { useShopSettings } from '../context/SettingsContext.jsx';
 import { formatCurrency, formatLedgerDate } from '../utils/ledgerFormat.js';
-import {
-  downloadRegisterCsv,
-  generatePrescriptionRegisterPdf,
-} from '../utils/registerPdf.js';
 
 const isoDate = (date) => {
   const year = date.getFullYear();
@@ -104,19 +100,25 @@ const Registers = () => {
     return [...map.values()];
   }, [rows]);
 
-  const handlePdf = () => {
-    generatePrescriptionRegisterPdf({
-      title: registerTitle(schedule),
-      schedule,
-      from,
-      to,
-      rows,
-      pharmacistName: data?.pharmacistName || shopSettings.pharmacistName || '',
-      shop: shopSettings,
-    });
+  const handlePdf = async () => {
+    try {
+      const { generatePrescriptionRegisterPdf } = await import('../utils/registerPdf.js');
+      generatePrescriptionRegisterPdf({
+        title: registerTitle(schedule),
+        schedule,
+        from,
+        to,
+        rows,
+        pharmacistName: data?.pharmacistName || shopSettings.pharmacistName || '',
+        shop: shopSettings,
+      });
+    } catch (error) {
+      console.error('Error generating prescription register PDF:', error);
+    }
   };
 
-  const handleCsv = () => {
+  const handleCsv = async () => {
+    const { downloadRegisterCsv } = await import('../utils/registerPdf.js');
     downloadRegisterCsv({
       filename: `Prescription-Register-${schedule}-${from}-${to}.csv`,
       rows,

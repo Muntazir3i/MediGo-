@@ -31,7 +31,6 @@ import {
   saveInvoice
 } from '../services/medicineService.js';
 
-import { generateInvoicePdf } from '../utils/invoicePdf.js';
 import { focusWhenPaletteClosed } from '../utils/focusWhenPaletteClosed.js';
 import { useShopSettings } from '../context/SettingsContext.jsx';
 
@@ -774,6 +773,8 @@ function Home() {
         batchNumber: item.batchNumber ?? item.batchNumberSnapshot,
         expiryDate: item.expiryDate ?? item.expiryDateSnapshot
       }));
+
+      const { generateInvoicePdf } = await import('../utils/invoicePdf.js');
 
       generateInvoicePdf({
         invoiceNumber: savedInvoice.invoiceNumber ?? invoiceNumber,

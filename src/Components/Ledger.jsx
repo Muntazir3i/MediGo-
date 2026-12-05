@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { BookOpen, CalendarClock, FileText, Landmark, Loader2, Pencil, Wallet } from 'lucide-react';
 import { findSupplierExpiry, getsupplierSql, getBillPaymentSql, getLedgerSummary, getLedgerTransactions, deletePaymentSql, updatePaymentSql, getAllPaymentsSql, loadMorePaymentsSql, deleteExpiryRecord } from '@/services/medicineService.js';
-import { generateSupplierStatementPdf } from '@/utils/supplierStatementPdf.js';
 import { useShopSettings } from '@/context/SettingsContext.jsx';
 import { focusWhenPaletteClosed } from '@/utils/focusWhenPaletteClosed.js';
 import { TabContentGeneralLedger, TabContentExpiryLedger, TabContentShowAllPayments, TabContentCreditNotes } from './Tabs/index.js';
@@ -419,6 +418,8 @@ const Ledger = () => {
       });
 
       const supplier = allSupplier.find((item) => item.supplierName === selectedSupplierName);
+
+      const { generateSupplierStatementPdf } = await import('@/utils/supplierStatementPdf.js');
 
       generateSupplierStatementPdf({
         supplierName: selectedSupplierName,

@@ -43,7 +43,6 @@ import {
   getSaleInvoice,
   searchInvoices,
 } from '../services/medicineService.js';
-import { buildInvoicePdfPayload, generateInvoicePdf } from '../utils/invoicePdf.js';
 import { formatCurrency, formatLedgerDate } from '../utils/ledgerFormat.js';
 import { useShopSettings } from '../context/SettingsContext.jsx';
 
@@ -227,9 +226,16 @@ const SalesDashboard = () => {
     }
   };
 
-  const handlePdf = (invoice) => {
+  const handlePdf = async (invoice) => {
     if (!invoice) return;
-    generateInvoicePdf(buildInvoicePdfPayload(invoice, shopSettings));
+
+    try {
+      const { buildInvoicePdfPayload, generateInvoicePdf } = await import('../utils/invoicePdf.js');
+      generateInvoicePdf(buildInvoicePdfPayload(invoice, shopSettings));
+    } catch (error) {
+      console.error('Error generating invoice PDF:', error);
+      setNotice({ type: 'error', text: 'Could not generate the invoice PDF.' });
+    }
   };
 
   const openView = (invoice) => {
