@@ -125,3 +125,65 @@ test('all purchases finds bills by batch number', async ({ page }) => {
   await billRow.getByRole('button', { name: 'View' }).click();
   await expect(page.getByText('E2EBATCH-PUR').first()).toBeVisible();
 });
+
+test('sales return creates a partial credit note and restocks stock', async ({ page, request }) => {
+  page.on('dialog', async (dialog) => {
+    await dialog.accept();
+  });
+
+  await page.goto('/');
+  await expect(page.getByText('Sales & invoices')).toBeVisible();
+
+  await page.getByRole('button', { name: 'All dates' }).click();
+  await page.locator('#sales-search').fill('E2E-INV-EDIT');
+
+  const row = page.locator('tr', { hasText: 'E2E-INV-EDIT' }).first();
+  await expect(row).toBeVisible();
+  await row.locator('button[title="Return / refund items"]').click();
+
+  await expect(page.getByText('Sales return / credit note')).toBeVisible();
+  await page.getByLabel('Return quantity for E2E Edit Cetirizine').fill('1');
+  await page.locator('#return-refund-method').selectOption('upi');
+  await page.locator('#return-reason').fill('E2E partial return');
+
+  await page.getByRole('button', { name: 'Save return & PDF' }).click();
+  await expect(page.getByText('Sales return / credit note')).toBeHidden();
+
+  const response = await request.get('/api/sales/returns', {
+    params: { q: 'E2E-INV-EDIT', limit: 10 },
+  });
+  expect(response.ok()).toBeTruthy();
+  const data = await response.json();
+
+  expect(data.total).toBe(1);
+  expect(data.returns[0].invoiceNumber).toBe('E2E-INV-EDIT');
+  expect(data.returns[0].refundMethod).toBe('upi');
+  expect(data.returns[0].refundAmount).toBeGreaterThan(0);
+
+  const detailResponse = await request.get(`/api/sales/returns/${data.returns[0].id}`);
+  const detail = await detailResponse.json();
+  expect(detail.items).toHaveLength(1);
+  expect(detail.items[0].name).toBe('E2E Edit Cetirizine');
+  expect(detail.items[0].saleQuantity).toBe(1);
+  expect(detail.items[0].restock).toBe(true);
+
+  const contextResponse = await request.get(`/api/sales/invoices/${data.returns[0].invoiceId}/return-context`);
+  const context = await contextResponse.json();
+  expect(context.items[0].returnedQuantity).toBe(1);
+  expect(context.items[0].returnableQuantity).toBe(1);
+
+  await page.getByRole('button', { name: 'Returns' }).click();
+  await expect(page.getByText('Sales returns', { exact: true })).toBeVisible();
+  await page.locator('#returns-search').fill('E2E-INV-EDIT');
+  const returnRow = page.locator('tr', { hasText: data.returns[0].returnNumber }).first();
+  await expect(returnRow).toBeVisible();
+
+  await returnRow.locator('button[title="Void return and reverse stock"]').click();
+  await expect(page.getByText(`Return ${data.returns[0].returnNumber} voided.`)).toBeVisible();
+
+  const afterVoid = await request.get('/api/sales/returns', {
+    params: { q: 'E2E-INV-EDIT', limit: 10 },
+  });
+  const afterVoidData = await afterVoid.json();
+  expect(afterVoidData.total).toBe(0);
+});

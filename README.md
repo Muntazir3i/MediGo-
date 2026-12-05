@@ -11,6 +11,7 @@ The interface is optimized for fast keyboard-driven data entry, local-first oper
 
 - Dashboard with stock, expiry, and business summaries
 - Sales billing with invoice search by invoice, customer or medicine, custom invoice dates, editing with stock reconciliation, PDF output, deletion, and voiding
+- Partial sales returns with restock/damaged handling, refund methods, credit-note PDFs, and a searchable returns register
 - Purchase entry with batch details, free quantity, salts, and bill image upload
 - Inventory catalogue with batch-level editing, stock adjustment, and purchase history
 - Supplier ledger with general ledger, payments, expiry ledger, and credit notes
@@ -196,6 +197,11 @@ The extracted product fields include:
 - Review the current cart, discounts and totals before checkout.
 - Set a custom invoice date at billing time; it defaults to today.
 - Change the date of an existing invoice from the sales dashboard.
+- Create partial or full sales returns from the rotate icon on any invoice row.
+- Choose per-line **Restock** or damaged handling, refund method, reason and return date.
+- A return generates a credit-note PDF and appears in **Sales → Returns**.
+- Void a return from the returns register to reverse its restocked quantity.
+- Invoices with returns are locked against editing or deletion until the return is reversed.
 - Generate an invoice PDF from the saved sale snapshot.
 
 ### Phone / LAN access

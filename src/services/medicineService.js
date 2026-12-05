@@ -89,6 +89,77 @@ export const getSaleInvoice = async (invoiceId) => {
   }
 };
 
+/** Load an invoice with already-returned quantities for the return dialog. */
+export const getInvoiceReturnContext = async (invoiceId) => {
+  try {
+    const response = await axios.get(`${API_BASE_URL_SALES}/invoices/${invoiceId}/return-context`);
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching return context:', error.response?.data?.message || error.message);
+    throw error;
+  }
+};
+
+/** Create a partial or full sales return for an invoice. */
+export const createSalesReturn = async (payload) => {
+  try {
+    const response = await axios.post(`${API_BASE_URL_SALES}/returns`, payload);
+    return response.data;
+  } catch (error) {
+    console.error('Error saving sales return:', error.response?.data?.message || error.message);
+    throw error;
+  }
+};
+
+/** List saved sales returns. */
+export const listSalesReturns = async ({
+  invoiceId = '',
+  from = '',
+  to = '',
+  q = '',
+  limit = 50,
+  offset = 0,
+} = {}) => {
+  try {
+    const response = await axios.get(`${API_BASE_URL_SALES}/returns`, {
+      params: {
+        invoiceId,
+        from,
+        to,
+        q,
+        limit,
+        offset,
+      },
+    });
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching sales returns:', error.response?.data?.message || error.message);
+    throw error;
+  }
+};
+
+/** Fetch one saved sales return. */
+export const getSalesReturn = async (returnId) => {
+  try {
+    const response = await axios.get(`${API_BASE_URL_SALES}/returns/${returnId}`);
+    return response.data;
+  } catch (error) {
+    console.error('Error fetching sales return:', error.response?.data?.message || error.message);
+    throw error;
+  }
+};
+
+/** Void a sales return and reverse its restocked quantities. */
+export const voidSalesReturn = async (returnId) => {
+  try {
+    const response = await axios.delete(`${API_BASE_URL_SALES}/returns/${returnId}`);
+    return response.data;
+  } catch (error) {
+    console.error('Error voiding sales return:', error.response?.data?.message || error.message);
+    throw error;
+  }
+};
+
 /** Edit a finalized sale. Stock is reconciled by the backend. */
 export const updateSaleInvoice = async (invoiceId, invoiceData) => {
   try {

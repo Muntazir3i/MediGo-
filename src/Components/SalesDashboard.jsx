@@ -14,6 +14,7 @@ import {
   Pencil,
   Receipt,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   TrendingUp,
@@ -40,6 +41,8 @@ import {
   TableRow,
 } from './ui/table.jsx';
 import InvoiceEditDialog from './InvoiceEditDialog.jsx';
+import SalesReturnDialog from './SalesReturnDialog.jsx';
+import SalesReturnsListDialog from './SalesReturnsListDialog.jsx';
 import {
   deleteSaleInvoice,
   getSaleInvoice,
@@ -131,6 +134,9 @@ const SalesDashboard = () => {
   const [viewLoading, setViewLoading] = useState(false);
   const [editInvoice, setEditInvoice] = useState(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [returnInvoice, setReturnInvoice] = useState(null);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnsListOpen, setReturnsListOpen] = useState(false);
   const [loadingInvoiceId, setLoadingInvoiceId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -296,13 +302,27 @@ const SalesDashboard = () => {
     }
   };
 
-  const openEdit = async (invoice) => {
-    if (loadingInvoiceId !== null) return;
+  const openReturn = (invoice) => {
+    if (!invoice) return;
+    setReturnInvoice(invoice);
+    setReturnOpen(true);
+    setNotice(null);
+  };
 
-    if (Number(invoice.stockDeducted) !== 1 || Number(invoice.legacyRecord) === 1) {
+  const openEdit = async (invoice) => {    if (loadingInvoiceId !== null) return;
+
+    if (Number(invoice.legacyRecord) === 1 || Number(invoice.stockDeducted) !== 1) {
       setNotice({
         type: 'error',
         text: 'This legacy invoice cannot be edited because it never deducted stock.',
+      });
+      return;
+    }
+
+    if (Number(invoice.returnCount) > 0) {
+      setNotice({
+        type: 'error',
+        text: 'This invoice has a sales return and cannot be edited.',
       });
       return;
     }
@@ -329,6 +349,14 @@ const SalesDashboard = () => {
 
   const handleDelete = async (invoice) => {
     if (deletingId !== null) return;
+
+    if (Number(invoice.returnCount) > 0) {
+      setNotice({
+        type: 'error',
+        text: 'This invoice has a sales return and cannot be deleted.',
+      });
+      return;
+    }
 
     const label = invoice.invoiceNumber || `#${invoice.id}`;
     const confirmed = window.confirm(
@@ -594,6 +622,17 @@ const SalesDashboard = () => {
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => setReturnsListOpen(true)}
+              className="gap-1.5 border-slate-200 bg-white text-rose-700 hover:bg-rose-50 dark:border-slate-700 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Returns
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setRefreshKey((key) => key + 1)}
               disabled={loading}
               className="gap-1.5 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -752,6 +791,11 @@ const SalesDashboard = () => {
                           Legacy · stock not tracked
                         </span>
                       )}
+                      {Number(invoice.returnCount) > 0 && (
+                        <span className="mt-1 block text-[10px] font-medium text-indigo-500">
+                          Returned · edit/delete locked
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-4 py-3 text-right font-semibold text-slate-900 dark:text-slate-100">
@@ -776,15 +820,18 @@ const SalesDashboard = () => {
                           variant="ghost"
                           size="icon"
                           title={
-                            Number(invoice.stockDeducted) === 1 && Number(invoice.legacyRecord) !== 1
-                              ? 'Edit invoice and adjust stock'
-                              : 'Legacy invoices cannot be edited'
+                            Number(invoice.returnCount) > 0
+                              ? 'Invoice has a sales return and cannot be edited'
+                              : Number(invoice.stockDeducted) === 1 && Number(invoice.legacyRecord) !== 1
+                                ? 'Edit invoice and adjust stock'
+                                : 'Legacy invoices cannot be edited'
                           }
                           onClick={() => openEdit(invoice)}
                           disabled={
                             loadingInvoiceId === invoice.id
                             || Number(invoice.stockDeducted) !== 1
                             || Number(invoice.legacyRecord) === 1
+                            || Number(invoice.returnCount) > 0
                           }
                           className="h-8 w-8 text-slate-500 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
                         >
@@ -810,9 +857,28 @@ const SalesDashboard = () => {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          title="Delete invoice and restore stock"
+                          title="Return / refund items"
+                          onClick={() => openReturn(invoice)}
+                          disabled={
+                            Number(invoice.stockDeducted) !== 1
+                            || Number(invoice.legacyRecord) === 1
+                          }
+                          className="h-8 w-8 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 dark:text-indigo-400 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          title={
+                            Number(invoice.returnCount) > 0
+                              ? 'Invoice has a sales return and cannot be deleted'
+                              : 'Delete invoice and restore stock'
+                          }
                           onClick={() => handleDelete(invoice)}
-                          disabled={deletingId === invoice.id}
+                          disabled={deletingId === invoice.id || Number(invoice.returnCount) > 0}
                           className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-300"
                         >
                           {deletingId === invoice.id ? (
@@ -914,6 +980,11 @@ const SalesDashboard = () => {
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 Status: <span className="font-semibold">{statusLabel(viewInvoice?.status)}</span>
               </p>
+              {Number(viewInvoice?.returnCount) > 0 && (
+                <p className="mt-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-300">
+                  {viewInvoice.returnCount} sales return{viewInvoice.returnCount === 1 ? '' : 's'} recorded
+                </p>
+              )}
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 Time: <span className="font-semibold">{invoiceTime(viewInvoice?.date ?? viewInvoice?.createdAt) || '—'}</span>
               </p>
@@ -1018,6 +1089,7 @@ const SalesDashboard = () => {
                   !viewInvoice
                   || Number(viewInvoice.stockDeducted) !== 1
                   || Number(viewInvoice.legacyRecord) === 1
+                  || Number(viewInvoice.returnCount) > 0
                 }
                 className="gap-2 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
@@ -1046,6 +1118,27 @@ const SalesDashboard = () => {
           setNotice({ type: 'success', text: 'Invoice updated and stock adjusted.' });
           setRefreshKey((key) => key + 1);
         }}
+      />
+
+      <SalesReturnDialog
+        invoice={returnInvoice}
+        open={returnOpen}
+        onOpenChange={setReturnOpen}
+        onSaved={(salesReturn) => {
+          setReturnOpen(false);
+          setNotice({
+            type: 'success',
+            text: salesReturn?.returnNumber
+              ? `Return ${salesReturn.returnNumber} saved and credit note generated.`
+              : 'Sales return saved and credit note generated.',
+          });
+          setRefreshKey((key) => key + 1);
+        }}
+      />
+
+      <SalesReturnsListDialog
+        open={returnsListOpen}
+        onOpenChange={setReturnsListOpen}
       />
     </div>
   );
